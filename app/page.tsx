@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, Bell, Boxes, BrainCircuit, ChevronDown, ChevronRight, CircleHelp, ClipboardList, FileSpreadsheet, Gauge, Image, LayoutDashboard, Menu, Package, PackageSearch, Plus, Search, Settings2, ShieldCheck, ShoppingCart, Sparkles, Tag, TrendingUp, Truck, WandSparkles, X } from "lucide-react";
+import { AlertTriangle, BarChart3, Bell, Boxes, BrainCircuit, ChevronDown, ChevronRight, LayoutDashboard, Menu, Package, PackageSearch, Plus, Search, Settings2, ShieldCheck, ShoppingCart, Sparkles, Tag, TrendingUp, Truck, WandSparkles, X } from "lucide-react";
 
 type Section = "Overview" | "Repricer" | "Risk analyser" | "Order creator" | "Promotion hub" | "Item master" | "Item fixer";
 const nav: { label: Section; icon: typeof LayoutDashboard; group: string }[] = [
