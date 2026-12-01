@@ -1,0 +1,155 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap');
+@import "tailwindcss";
+@import "@heroui/styles";
+
+/* ============================================================================
+   STOX - AI Retail Intelligence
+   Complete HeroUI v3 design system. Only app-level glue lives here; all
+   component styling comes from @heroui/styles.
+
+   Cascade note: @heroui/styles defines `@layer theme, base, components,
+   utilities`. App-level token overrides are placed in an UNLAYERED `:root`
+   (not inside `@layer`) so they always win over HeroUI's layered defaults,
+   keeping animation + rounded-corner tokens intact.
+   ============================================================================ */
+
+/* ---- Theme tokens (unlayered => highest precedence) -------------------- */
+:root {
+  /* Uniform rounded-md corners on every component; nothing sharp. */
+  --radius-md: 0.375rem;     /* Tailwind `rounded-md` */
+  --radius-min: var(--radius-md);
+  --radius: var(--radius-md); /* HeroUI reads `--radius` */
+  /* Outfit applied app-wide (HeroUI reads `--font-sans`). */
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ---- Base ------------------------------------------------------------- */
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    font-family: var(--font-sans, "Outfit", ui-sans-serif, system-ui, sans-serif);
+    font-weight: 500;
+  }
+
+  /* Smooth scrolling only when the user hasn't asked to reduce motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+
+}
+
+/* ---- Utilities -------------------------------------------------------- */
+@layer utilities {
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---- Uniform `rounded-md` on every HeroUI component ------------------ */
+@layer utilities {
+  .card,
+  .card__header,
+  .card__content,
+  .card__footer,
+  .button,
+  .close-button,
+  .input,
+  .textarea,
+  .number-field__group,
+  .number-field__input,
+  .search-field__group,
+  .search-field__input,
+  .select,
+  .select__trigger,
+  .select__popover,
+  .list-box,
+  .list-box-item,
+  .kbd,
+  .chip,
+  .badge,
+  .tag,
+  .alert,
+  .meter,
+  .progress-bar__track,
+  .progress-bar__fill,
+  .table-root,
+  .table__scroll-container,
+  .table__header,
+  .table__column,
+  .table__cell,
+  .table__row,
+  .table__footer,
+  .tabs__list-container,
+  .tabs__list,
+  .tabs__tab,
+  .tabs__indicator,
+  .tabs__panel,
+  .modal__dialog,
+  .modal__container,
+  .alert-dialog__dialog,
+  .alert-dialog__container,
+  .sheet__dialog,
+  .sheet__content,
+  .popover,
+  .tooltip,
+  .dropdown__popover,
+  .menu,
+  .menu-item,
+  .surface,
+  .checkbox__control,
+  .switch__control,
+  .radio__control,
+  .field,
+  .textfield,
+  .empty-state,
+  .skeleton,
+  .spinner,
+  .avatar,
+  .separator {
+    border-radius: var(--radius-md, 0.375rem) !important;
+  }
+}
+
+/* ---- Scrollable tab strips ------------------------------------------- */
+/* HeroUI v3 wraps tab lists in `.scroll-shadow.scroll-shadow--hide-scrollbar`,
+   which scrolls horizontally but hides the scrollbar entirely. Keep the scroll
+   but show a slim affordance so long tab sets (Item Fixer, Approvals) are
+   discoverable. Unlayered so it wins over HeroUI's layered utilities. */
+.tabs-scroller .scroll-shadow--hide-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border, rgba(128, 128, 128, 0.45)) transparent;
+}
+
+.tabs-scroller .scroll-shadow--hide-scrollbar::-webkit-scrollbar {
+  display: block;
+  height: 6px;
+}
+
+.tabs-scroller .scroll-shadow--hide-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tabs-scroller .scroll-shadow--hide-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--color-border, rgba(128, 128, 128, 0.45));
+}
+
+/* ---- Animation (HeroUI built-ins; do not disable) --------------------- */
+/* HeroUI uses `@property`, `@keyframes`, `data-entering`/`data-exiting`,
+   `tw-animate-css` (`animate-in`/`animate-out`), and transitions. We must NOT
+   reset `transition`, `animation`, or `@property`, and we keep
+   `prefers-reduced-motion` + `data-reduce-motion` support from @heroui/styles. */
+
