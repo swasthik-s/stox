@@ -123,7 +123,6 @@ export function ItemMasterView({
     total: number;
     pct: number;
   } | null>(null);
-
   const imageFixItem = useMemo(
     () => (imageFixId ? items.find((i) => i.id === imageFixId) ?? null : null),
     [items, imageFixId]
@@ -154,34 +153,54 @@ export function ItemMasterView({
     [settings.lowCoverDays, settings.expiryWarningDays, settings.requireImage]
   );
 
+  // Building the searchable text once per catalogue beats rebuilding 300k
+  // haystack strings on every keystroke, which is what made search sluggish.
+  const searchIndex = useMemo(() => {
+    const index = new Array<string>(filtered.length);
+    for (let i = 0; i < filtered.length; i++) {
+      const item = filtered[i];
+      index[i] = `${item.name} ${item.barcode} ${item.itemNumber ?? ""} ${
+        item.brand ?? ""
+      } ${item.category}`.toLowerCase();
+    }
+    return index;
+  }, [filtered]);
+
   const visible = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
     const needsCategory = categoryFilter !== "ALL";
     const needsBrand = brandFilter !== "ALL";
+    const needsStatus = statusFilter !== "ALL";
+    const out: Item[] = [];
 
-    return filtered.filter((item) => {
-      if (needsCategory && item.category.trim() !== categoryFilter) return false;
-      if (needsBrand && (item.brand ?? "").trim() !== brandFilter) return false;
+    for (let i = 0; i < filtered.length; i++) {
+      const item = filtered[i];
+      if (needsCategory && item.category.trim() !== categoryFilter) continue;
+      if (needsBrand && (item.brand ?? "").trim() !== brandFilter) continue;
+      if (q && !searchIndex[i].includes(q)) continue;
 
-      if (q) {
-        const haystack = `${item.name} ${item.barcode} ${item.itemNumber ?? ""} ${
-          item.brand ?? ""
-        } ${item.category}`;
-        if (!haystack.toLowerCase().includes(q)) return false;
-      }
-
-      if (statusFilter !== "ALL") {
+      if (needsStatus) {
         if (statusFilter === "attention" && statusTags(item, thresholds).length === 0) {
-          return false;
+          continue;
         }
-        if (statusFilter === "no_image" && item.imageUrl) return false;
-        if (statusFilter === "promo" && !item.activePromotion) return false;
-        if (statusFilter === "kvi" && !item.isKvi) return false;
+        if (statusFilter === "no_image" && item.imageUrl) continue;
+        if (statusFilter === "promo" && !item.activePromotion) continue;
+        if (statusFilter === "kvi" && !item.isKvi) continue;
       }
 
-      return true;
-    });
-  }, [filtered, deferredQuery, categoryFilter, brandFilter, statusFilter, thresholds]);
+      out.push(item);
+    }
+
+    return out;
+  }, [
+    filtered,
+    searchIndex,
+    deferredQuery,
+    categoryFilter,
+    brandFilter,
+    statusFilter,
+    thresholds,
+  ]);
 
   const analytics = useMemo(
     () => analyzeCatalogue(items, thresholds),

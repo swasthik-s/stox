@@ -115,7 +115,7 @@ export function SyncStatus({ sync, onOpenSettings }: Props) {
               value={
                 sync.isPublic ? (
                   <Chip size="sm" variant="soft" color="warning">
-                    Public demo
+                    Public workspace
                   </Chip>
                 ) : (
                   <Chip size="sm" variant="soft" color="default">

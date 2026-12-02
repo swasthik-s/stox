@@ -15,7 +15,6 @@ import {
   CloudDownload,
   CloudUpload,
   Copy,
-  Database,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
@@ -26,7 +25,6 @@ import type { CloudSync } from "@/lib/use-cloud-sync";
 
 type Props = {
   sync: CloudSync;
-  onSeedCloud: () => Promise<void> | void;
 };
 
 function Fact({
@@ -50,7 +48,7 @@ function Fact({
   );
 }
 
-export function CloudSyncPanel({ sync, onSeedCloud }: Props) {
+export function CloudSyncPanel({ sync }: Props) {
   const [copyState, setCopyState] = useState<"idle" | "copying" | "copied">(
     "idle"
   );
@@ -143,7 +141,7 @@ export function CloudSyncPanel({ sync, onSeedCloud }: Props) {
               value={
                 sync.isPublic ? (
                   <Chip size="sm" variant="soft" color="warning">
-                    Public demo
+                    Public workspace
                   </Chip>
                 ) : (
                   <Chip size="sm" variant="soft" color="default">
@@ -232,16 +230,6 @@ export function CloudSyncPanel({ sync, onSeedCloud }: Props) {
           <Button
             size="sm"
             variant="secondary"
-            onPress={() => void onSeedCloud()}
-            isDisabled={!sync.configured || busy}
-          >
-            <Database className="size-4" aria-hidden />
-            Load demo &amp; sync
-          </Button>
-
-          <Button
-            size="sm"
-            variant="secondary"
             onPress={() => void copySetupSql()}
             isDisabled={copyState === "copying"}
           >
@@ -305,8 +293,7 @@ export function CloudSyncPanel({ sync, onSeedCloud }: Props) {
               <Alert.Description>
                 Anyone with this project URL and the publishable key can read and
                 write the <span className="mono">{sync.workspace}</span> workspace.
-                Use it for demo data only and add Supabase Auth before storing
-                real commercial data.
+                Add Supabase Auth before storing real commercial data here.
               </Alert.Description>
             </Alert.Content>
           </Alert>

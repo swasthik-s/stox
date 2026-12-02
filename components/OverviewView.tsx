@@ -24,9 +24,7 @@ type Props = {
   items: Item[];
   risks: RiskRecord[];
   approvals: ApprovalRequest[];
-  isDemo: boolean;
   onNavigate: (module: ModuleName) => void;
-  onLoadDemo: () => void;
 };
 
 const MODULE_CARDS: { name: ModuleName; desc: string; icon: typeof Package }[] = [
@@ -50,9 +48,7 @@ export function OverviewView({
   items,
   risks,
   approvals,
-  isDemo,
   onNavigate,
-  onLoadDemo,
 }: Props) {
   const analytics = useMemo(() => {
     let inventoryCostValue = 0;
@@ -109,29 +105,12 @@ export function OverviewView({
 
   return (
     <div className="flex flex-col gap-5">
-      {items.length === 0 && (
-        <Card className="border-accent/20 bg-accent-soft/40">
-          <Card.Header className="flex flex-row items-center justify-between gap-4">
-            <div>
-              <Card.Title render={(props) => <h2 {...props} />}>Load your retail workspace</Card.Title>
-              <Card.Description>
-                Import an iTrade Item Master CSV above, or load the Al Madina demo dataset to
-                inspect live margin, competitor, bundle-break, and replenishment analytics.
-              </Card.Description>
-            </div>
-            <Button onPress={onLoadDemo} className="shrink-0">
-              Load Al Madina Demo Dataset
-            </Button>
-          </Card.Header>
-        </Card>
-      )}
-
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricCard
           label="Canonical SKUs"
           value={items.length.toLocaleString()}
-          sub={isDemo ? "Al Madina demo data" : "Active item master"}
+          sub="Active item master"
           icon={<Package className="size-4" aria-hidden />}
           tone="accent"
         />

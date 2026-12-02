@@ -89,11 +89,12 @@ function Thumb({ item }: { item: Item }) {
   useEffect(() => setBroken(false), [item.imageUrl]);
 
   const isHttp = Boolean(item.imageUrl && /^https:\/\//.test(item.imageUrl));
-  if (isHttp && !broken) {
+  const isInline = Boolean(item.imageUrl && item.imageUrl.startsWith("data:image/"));
+  if ((isHttp || isInline) && !broken) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={proxiedImageUrl(item.imageUrl)}
+        src={isInline ? item.imageUrl : proxiedImageUrl(item.imageUrl)}
         alt={item.name}
         width={32}
         height={32}
@@ -230,7 +231,7 @@ export function ItemTable({
               <SearchX className="size-6 text-muted" aria-hidden />
               <p className="text-sm font-semibold text-foreground">No products match this view</p>
               <p className="max-w-md text-xs text-muted">
-                Adjust the filters, import an item master CSV, or load the demo dataset.
+                Adjust the filters or search terms to widen the view.
               </p>
             </div>
           ) : (

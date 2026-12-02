@@ -203,11 +203,11 @@ export function ReportsView({ items, risks, approvals, auditLog }: Props) {
       </div>
 
       {items.length === 0 ? (
-        <PanelCard title="No data to report" description="Import an item master or load demo data to generate reports.">
+        <PanelCard title="No data to report" description="Reports appear once the item master has synced.">
           <EmptyPanel
             icon={<BarChart3 className="size-8" aria-hidden />}
             title="No data to report"
-            description="Import a CSV or load the Al Madina demo dataset from Overview to generate analytics."
+            description="The saved item master syncs automatically; reports appear as soon as it loads."
           />
         </PanelCard>
       ) : (

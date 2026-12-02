@@ -15,7 +15,7 @@ STOX is an AI-assisted retail operations and commercial intelligence platform be
 
 The `frontend-foundation` branch contains a Next.js application shell, a complete **HeroUI v3** redesign, and product documentation. The interface is a frontend prototype with clearly labelled demo and empty states. It is not connected to live iTrade data or a production backend. It can optionally persist its workspace to **Supabase Postgres** with the cloud sync described in [`docs/SUPABASE-SYNC.md`](docs/SUPABASE-SYNC.md); without Supabase env values the app runs locally.
 
-Eleven modules are wired into a shared shell: Overview, AI Workspace, Item Master, Item Fixer, Repricer, Risk Analyser, Order Creator, Promotion Hub, Reports, Approvals, Administration. Features include a deterministic calculation engine, grounded Copilot API, CSV import (Item Master + supplemental), iTrade-compatible CSV export, human-approval queue + audit trail, role-based access control, a virtualised catalogue grid with batched bulk operations, dark mode, and responsive mobile navigation.
+Eleven modules are wired into a shared shell: Overview, AI Workspace, Item Master, Item Fixer, Repricer, Risk Analyser, Order Creator, Promotion Hub, Reports, Approvals, Administration. Features include a deterministic calculation engine, grounded Copilot API, automatic catalogue sync from Supabase, CSV export, human-approval queue + audit trail, role-based access control, a virtualised catalogue grid with batched bulk operations, dark mode, and responsive mobile navigation.
 
 ## Technology
 
@@ -96,11 +96,29 @@ The app works locally without a database. To sync the shared workspace:
    **publishable** key (never a service_role key).
 2. In the app, open **Administration → Supabase cloud sync → Copy setup SQL**
    and run it in the Supabase SQL editor.
-3. Click **Retry**, then **Pull cloud to local** or **Load demo & sync**.
+3. Click **Retry**, then **Pull cloud to local** if you want the saved workspace.
 
 Full setup, schema and troubleshooting: [`docs/SUPABASE-SYNC.md`](docs/SUPABASE-SYNC.md).
 
-The cloud card exposes a shared **public demo workspace**. Add Supabase Auth and
+**Live shared catalogue.** Every module reads one shared catalogue store filled
+from the real `public.itemmaster` table (item number, barcode, category, brand
+from `product_group`, cost/WAC, stock, unit and `sales_inc_vat` as the shelf
+price), so a row changed anywhere appears in every module — Overview, Item
+Master, Item Fixer, Repricer, Risk Analyser, Order Creator, Promotion Hub,
+Reports, Approvals and AI Workspace. Sync is silent: after the first full read
+it applies Supabase Realtime changes and pulls rows newer than the last
+`updated_at` every 60 seconds, with a row-count probe every 10 minutes and a
+full silent reload every 15 minutes as a safety net. That table needs read
+access for the publishable key: run
+`supabase/migrations/202612010001_itemmaster_read.sql` once; for instant
+Realtime updates also run
+`supabase/migrations/202612020001_itemmaster_realtime.sql`. Without the read
+policy the table answers with zero rows, so the sync chip in the top bar reports
+Row Level Security. A 300k+ row table is read 1,000 rows per request, five
+requests at a time. There is no demo dataset and no CSV item-master import: the
+saved master is the only source of catalogue rows.
+
+The cloud card exposes a shared **public workspace**. Add Supabase Auth and
 membership-scoped RLS policies before storing real commercial data.
 
 ## Validation

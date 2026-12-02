@@ -177,7 +177,7 @@ export function OrderCreatorView({ items, onUpdateItem, onSubmitPoApproval }: Pr
                 <Table.Column>ORDER QTY</Table.Column>
                 <Table.Column>EST. COST</Table.Column>
               </Table.Header>
-              <Table.Body renderEmptyState={() => <EmptyPanel title="Import data or load the sample dataset to create orders." />}>
+              <Table.Body renderEmptyState={() => <EmptyPanel title="No items to order yet — the item master is still syncing." />}>
                 {paging.paged.map((r) => (
                   <Table.Row key={r.item.id} id={r.item.id}>
                     <Table.Cell>

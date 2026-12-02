@@ -49,10 +49,11 @@ version of the app so database-side fixes are applied.
 
 ## 3. First sync
 
-- **Pull cloud → local** loads the current cloud workspace into this browser.
-- **Push local → cloud** writes the current browser state to Supabase.
-- **Load demo & sync** replaces the workspace with the Al Madina demo dataset
-  and pushes it.
+- **Pull cloud → local** loads the cloud approvals and audit trail into this
+  browser. Catalogue rows always come from the live `itemmaster` store, never
+  from `stox_items`, so a pull can never replace the live catalogue.
+- **Push local → cloud** writes the current approvals and audit trail to
+  Supabase.
 - Any later edit auto-saves about 1.2 seconds after you stop typing.
 
 ## How it syncs
@@ -69,6 +70,51 @@ models. On save it sends the whole workspace to `stox_save_workspace`:
 
 The function runs in one transaction, so a failed save cannot leave a
 half-written workspace.
+
+## Reading the saved item master
+
+`stox_items` holds whatever snapshot this app saved. The real catalogue lives in
+`public.itemmaster`, which the app reads by itself on load (there is no manual
+load button and no CSV import) in 1,000-row pages:
+
+| Column read | Mapped to |
+| --- | --- |
+| `item_no` | `itemNumber` |
+| `item_barcode` | `barcode` (kept as text, leading zeroes preserved) |
+| `item_name` | `name` |
+| `category`, `class` | `category` (class is the fallback) |
+| `cost`, `wac`, `stock` | `cost`, `wac`, `stock` |
+| `sales_inc_vat` | `price` (divided by 1.05, because the app prices ex-VAT) |
+| `unit` | `baseUnit` (`CTN` → `BOX`, `EA` → `PCS`, …) |
+
+`product_group` fills `brand` so the catalogue can be filtered; there is no
+supplier column. The publishable key needs SELECT on the table —
+apply `supabase/migrations/202612010001_itemmaster_read.sql` once, otherwise the
+table returns zero rows to the browser (PostgREST answers `200` with `[]`, not an
+error, so the app reports Row Level Security rather than an empty table).
+
+A 305k-row master is read 1,000 rows per request, five requests at a time, and
+stitched back together in `id` order.
+
+### Live sync (Realtime + a 60-second pull)
+
+Every module reads one shared catalogue store (`lib/catalogue-store.ts`), so a row
+changed in Supabase appears in Overview, Item Master, Item Fixer, Repricer, Risk
+Analyser, Order Creator, Promotion Hub, Reports, Approvals and AI Workspace at
+once. The sync is silent — only the chip in the top bar reports its state:
+
+1. **Realtime** — `postgres_changes` on `public.itemmaster`, applied per row.
+   Run `supabase/migrations/202612020001_itemmaster_realtime.sql` once to add
+   the table to the `supabase_realtime` publication. The app works without it.
+2. **Pull every 60 seconds** — rows where `updated_at` is newer than the last
+   cursor (inserts and updates alike). One empty request when nothing changed.
+3. **Safety net** — an exact row-count probe every 10 minutes (a full silent
+   reload when rows were deleted) and a full silent reload every 15 minutes.
+
+Local edits made in the app survive incremental pulls, because a pull only
+touches rows the server actually changed. The full reload is skipped while
+un-saved local edits exist, so background sync never throws work away. Sync also
+pauses in a hidden tab and catches up as soon as the tab is visible again.
 
 ## Security model
 

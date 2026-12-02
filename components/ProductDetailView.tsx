@@ -374,7 +374,7 @@ export function ProductDetailView({
         >
           {competitors.length === 0 ? (
             <p className="rounded-md border border-dashed border-separator px-3 py-6 text-center text-[11px] text-muted">
-              Import a competitor survey to see price gaps here.
+              No competitor prices recorded for this item.
             </p>
           ) : (
             <div className="flex flex-col gap-2.5">

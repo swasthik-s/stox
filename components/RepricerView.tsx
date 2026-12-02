@@ -562,7 +562,7 @@ export function RepricerView({ items, onSubmitPriceApproval }: Props) {
                   renderEmptyState={() => (
                     <EmptyPanel
                       title="No categories yet"
-                      description="Import an item master CSV or load the demo dataset and every category appears here."
+                      description="Categories appear here once the item master has synced."
                     />
                   )}
                 >
@@ -777,7 +777,7 @@ export function RepricerView({ items, onSubmitPriceApproval }: Props) {
                 renderEmptyState={() => (
                   <EmptyPanel
                     title="Nothing to reprice"
-                    description="Items need a valid cost. Import data or load the sample dataset to run the Repricer."
+                    description="Items need a valid cost before the Repricer can recommend a price."
                   />
                 )}
               >

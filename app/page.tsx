@@ -1,15 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Chip,
-  CloseButton,
-  Kbd,
-  SearchField,
-  Separator,
-} from "@heroui/react";
+import { Button, Card, Kbd, SearchField, Separator } from "@heroui/react";
 import {
   Bot,
   CheckSquare,
@@ -22,13 +14,12 @@ import {
   ShoppingCart,
   Sparkles as SparklesIcon,
   Tag,
-  Upload as UploadIcon,
   WandSparkles,
 } from "lucide-react";
 import { AdministrationView } from "@/components/AdministrationView";
+import { CatalogueSkeleton } from "@/components/CatalogueSkeleton";
 import { AiWorkspaceView } from "@/components/AiWorkspaceView";
 import { ApprovalsView } from "@/components/ApprovalsView";
-import { ImportModal } from "@/components/ImportModal";
 import { ItemFixerView } from "@/components/ItemFixerView";
 import { ItemMasterView } from "@/components/ItemMasterView";
 import { OrderCreatorView } from "@/components/OrderCreatorView";
@@ -42,10 +33,9 @@ import { PageHeader } from "@/components/ui";
 import { SidebarNav, MobileSidebar, type NavItem } from "@/components/AppSidebar";
 import { SyncStatus } from "@/components/SyncStatus";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { parseItemMasterCsv } from "@/lib/csv";
 import { analyzeRisks, formatMoney } from "@/lib/retail-math";
-import { SAMPLE_ITEMS } from "@/lib/sample-data";
 import { notify } from "@/lib/notify";
+import { ensureCatalogue, setCatalogueItems, useCatalogue } from "@/lib/catalogue-store";
 import { useCloudSync } from "@/lib/use-cloud-sync";
 import { STORAGE_KEYS, usePersistedState } from "@/lib/use-persisted-state";
 import {
@@ -96,6 +86,9 @@ const MODULE_EYEBROW: Partial<Record<ModuleName, string>> = {
   Administration: "WORKSPACE SETTINGS",
 };
 
+/** Stable empty list, so an incomplete catalogue is never pushed to the cloud. */
+const NO_ITEMS: Item[] = [];
+
 function nowTime(): string {
   return new Date().toLocaleTimeString([], {
     hour: "2-digit",
@@ -110,11 +103,12 @@ export default function Home() {
     STORAGE_KEYS.role,
     "Administrator"
   );
-  const [items, setItems] = usePersistedState<Item[]>(STORAGE_KEYS.items, []);
-  const [isDemo, setIsDemo] = usePersistedState<boolean>(STORAGE_KEYS.isDemo, false);
+  const catalogue = useCatalogue();
+  const items = catalogue.items;
+  const setItems = setCatalogueItems;
+  const catalogueReady = catalogue.status === "ready";
+  const catalogueBlocked = catalogue.status === "blocked";
   const [search, setSearch] = useState("");
-  const [preview, setPreview] = useState<Item[] | null>(null);
-  const [error, setError] = useState("");
   const [dismissedRisks, setDismissedRisks] = useState<Set<string>>(new Set());
   const [approvals, setApprovals] = usePersistedState<ApprovalRequest[]>(
     STORAGE_KEYS.approvals,
@@ -127,15 +121,16 @@ export default function Home() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const cloud = useCloudSync({
-    items,
+    // The live item master is the only source of catalogue rows; the cloud
+    // workspace keeps approvals and the audit trail. An incomplete catalogue
+    // is never pushed, so streaming pages cannot trip the row limit.
+    items: catalogue.status === "ready" ? items : NO_ITEMS,
     approvals,
     auditLog,
-    isDemo,
+    isDemo: false,
     onRestore: (snapshot) => {
-      setItems(snapshot.items);
       setApprovals(snapshot.approvals);
       setAuditLog(snapshot.auditLog);
-      setIsDemo(snapshot.isDemo);
       setDismissedRisks(new Set());
     },
   });
@@ -341,64 +336,11 @@ export default function Home() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function handleImportCsv(file?: File) {
-    if (!file) return;
-    setError("");
-    file
-      .text()
-      .then((text) => {
-        const res = parseItemMasterCsv(text);
-        setPreview(res.items);
-        notify("Preview ready", {
-          description: `${res.items.length.toLocaleString()} product rows (${res.rejectedCount} rejected).`,
-          variant: "accent",
-        });
-      })
-      .catch((e) =>
-        setError(e instanceof Error ? e.message : "Could not parse CSV.")
-      );
-  }
-
-  function handleLoadDemo() {
-    setItems(SAMPLE_ITEMS);
-    setIsDemo(true);
-    setDismissedRisks(new Set());
-    setApprovals([]);
-    setError("");
-    notify(`Loaded ${SAMPLE_ITEMS.length} Al Madina demo products`, {
-      description: cloud.configured
-        ? "Multi-barcodes, competitor prices & bundle-break cases. Syncing to Supabase…"
-        : "Multi-barcodes, competitor prices, sales velocity & bundle-break cases.",
-      variant: "success",
-    });
-    recordAudit("Overview", "Load Demo", "Al Madina Demo Dataset", {
-      reason: `${SAMPLE_ITEMS.length} items loaded`,
-    });
-  }
-
-  async function handleSeedCloud() {
-    const snapshot = {
-      items: SAMPLE_ITEMS,
-      approvals: [] as ApprovalRequest[],
-      auditLog: [] as AuditEntry[],
-      isDemo: true,
-    };
-
-    setItems(snapshot.items);
-    setIsDemo(true);
-    setDismissedRisks(new Set());
-    setApprovals(snapshot.approvals);
-    setError("");
-    recordAudit("Overview", "Seed Cloud Demo", "Al Madina Demo Dataset", {
-      reason: `${SAMPLE_ITEMS.length} items pushed to Supabase`,
-    });
-
-    await cloud.pushSnapshot(snapshot);
-    notify("Demo workspace synced", {
-      description: `${SAMPLE_ITEMS.length} products and the approval state are now in Supabase.`,
-      variant: "success",
-    });
-  }
+  // The item master is one shared live catalogue: every module reads the
+  // same store, which stays fresh silently (Realtime + a 60s pull).
+  useEffect(() => {
+    ensureCatalogue();
+  }, []);
 
   const activeTitle =
     active === "Overview" ? "Unified retail intelligence platform." : active;
@@ -453,11 +395,6 @@ export default function Home() {
               </p>
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-semibold text-foreground">{active}</p>
-                {isDemo && (
-                  <Chip size="sm" variant="soft" color="warning">
-                    DEMO DATA
-                  </Chip>
-                )}
                 {pendingApprovalsCount > 0 && active !== "Approvals" && (
                   <Button
                     size="sm"
@@ -501,18 +438,6 @@ export default function Home() {
         </header>
 
         <main className="mx-auto w-full max-w-[1800px] flex-1 px-4 py-6 sm:px-6 xl:px-8">
-          {/* Global status */}
-          {error && (
-            <Alert status="danger" className="mb-4">
-              <Alert.Indicator />
-              <Alert.Content>
-                <Alert.Title>Import error</Alert.Title>
-                <Alert.Description>{error}</Alert.Description>
-              </Alert.Content>
-              <CloseButton aria-label="Dismiss error" onPress={() => setError("")} />
-            </Alert>
-          )}
-
           {detailItem ? (
             <ProductDetailView
               item={detailItem}
@@ -544,44 +469,35 @@ export default function Home() {
             description={
               active === "Overview"
                 ? "Canonical item master powering pricing, risk detection, replenishment, promotions, and human-approved governance."
-                : `STOX · Al Madina Retail Intelligence`
-            }
-            actions={
-              <>
-                {items.length > 0 && !isDemo && (
-                  <Button variant="secondary" size="sm" onPress={handleLoadDemo}>
-                    Load demo data
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  onPress={() => {
-                    document.getElementById("stox-import-input")?.click();
-                  }}
-                >
-                  <UploadIcon className="size-4" aria-hidden />
-                  Import item master
-                </Button>
-                <input
-                  id="stox-import-input"
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  aria-label="Import item master CSV"
-                  onChange={(e) => handleImportCsv(e.target.files?.[0])}
-                />
-              </>
+                : undefined
             }
           />
 
+          {!catalogueReady ? (
+            catalogueBlocked ? (
+              <Card className="border-danger/20 bg-danger-soft/40">
+                <Card.Header>
+                  <div>
+                    <Card.Title render={(props) => <h2 {...props} />}>
+                      Catalogue sync blocked
+                    </Card.Title>
+                    <Card.Description>
+                      {catalogue.error ?? "The item master could not be loaded."}
+                    </Card.Description>
+                  </div>
+                </Card.Header>
+              </Card>
+            ) : (
+              <CatalogueSkeleton />
+            )
+          ) : (
+            <>
           {active === "Overview" && (
             <OverviewView
               items={items}
               risks={risks}
               approvals={approvals}
-              isDemo={isDemo}
               onNavigate={setActive}
-              onLoadDemo={handleLoadDemo}
             />
           )}
 
@@ -667,7 +583,7 @@ export default function Home() {
 
           {active === "Item Fixer" && (
             <ItemFixerView
-              items={filtered}
+              items={items}
               onUpdateItem={(id, patch, reason = "Item Fixer edit") => {
                 const target = items.find((i) => i.id === id);
                 setItems((prev) =>
@@ -815,55 +731,26 @@ export default function Home() {
 
           {active === "Administration" && (
             <AdministrationView
-              items={items}
               currentRole={currentRole}
               sync={cloud}
-              onSeedCloud={handleSeedCloud}
               onChangeRole={setCurrentRole}
-              onUpdateItems={(next, summary) => {
-                setItems(next);
-                notify("Import complete", { description: summary, variant: "success" });
-                recordAudit("Administration", "Supplemental Import", "Item Master", {
-                  reason: summary,
-                });
-              }}
-              onImportItemMaster={handleImportCsv}
             />
           )}
 
             </>
           )}
+            </>
+          )}
 
-          <footer className="mt-10 flex flex-col gap-1 border-t border-separator pt-5 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between">
-            <span>STOX · Al Madina Retail Intelligence</span>
+          <footer className="mt-10 flex flex-col gap-1 border-t border-separator pt-5 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-end">
             <span className="nums">
-              No direct live iTrade writes · {items.length.toLocaleString()} items ·{" "}
+              No direct live iTrade writes · {catalogueReady ? items.length.toLocaleString() : "—"} items ·{" "}
               {pendingApprovalsCount} pending approvals
             </span>
           </footer>
         </main>
       </div>
 
-      {preview && (
-        <ImportModal
-          preview={preview}
-          onClose={() => setPreview(null)}
-          onConfirm={() => {
-            setItems(preview);
-            setIsDemo(false);
-            setDismissedRisks(new Set());
-            setPreview(null);
-            setActive("Item Master");
-            notify(`Loaded ${preview.length.toLocaleString()} rows`, {
-              description: "Imported into this browser session.",
-              variant: "success",
-            });
-            recordAudit("Item Master", "CSV Import", `${preview.length} rows`, {
-              reason: "Imported item master CSV",
-            });
-          }}
-        />
-      )}
     </div>
   );
 }
