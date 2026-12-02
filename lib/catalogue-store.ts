@@ -4,6 +4,9 @@ import { useSyncExternalStore } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { Item } from "@/lib/types";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { ghostSync } from "@/lib/ghost-sync/engine";
+import { itemsRepository } from "@/lib/local-db/repositories/items";
+import { syncMetaRepository } from "@/lib/local-db/repositories/sync-meta";
 import {
   readCatalogueSnapshot,
   writeCatalogueSnapshot,
@@ -114,6 +117,25 @@ async function persistCache(): Promise<void> {
   }
 }
 
+/** Mirrors a completed full sync into the Dexie replica (GhostSync layer). */
+async function persistToGhostSync(items: Item[], cursor: string | null): Promise<void> {
+  try {
+    await ghostSync.initialize();
+    await itemsRepository.bulkUpsert(
+      items.map((it) => ({ ...it, updatedAt: cursor, serverVersion: 1 }))
+    );
+    await syncMetaRepository.set("items", {
+      lastCursor: cursor,
+      lastSuccessfulSync: Date.now(),
+      lastFullSync: Date.now(),
+      syncStatus: "ready",
+      highWatermark: cursor,
+    });
+  } catch {
+    /* keep sync working */
+  }
+}
+
 export function subscribeCatalogue(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -175,6 +197,7 @@ async function fullSync(): Promise<void> {
       error: null,
     });
     void persistCache();
+    void persistToGhostSync(items, cursor);
   } catch (cause) {
     publish({ status: state.items.length > 0 ? "ready" : "blocked", error: describe(cause) });
   } finally {
@@ -217,6 +240,27 @@ async function pull(): Promise<void> {
       error: null,
     });
     scheduleCacheWrite();
+    void (async () => {
+      try {
+        await ghostSync.initialize();
+        await itemsRepository.bulkUpsert(
+          rows.map((r) => {
+            const it = mapItemMasterRow(r);
+            return { ...it, updatedAt: r.updated_at, serverVersion: 1 };
+          })
+        );
+        if (cursor) {
+          await syncMetaRepository.set("items", {
+            lastCursor: cursor,
+            lastSuccessfulSync: Date.now(),
+            syncStatus: "ready",
+            highWatermark: cursor,
+          });
+        }
+      } catch {
+        /* keep sync working */
+      }
+    })();
   } catch (cause) {
     // Silent: a failed background pull keeps the last good catalogue.
     publish({ error: describe(cause) });
@@ -312,6 +356,7 @@ function startRealtime(): void {
  * probe then catches deletes, and the Realtime channel keeps it live.
  */
 async function boot(): Promise<void> {
+  void ghostSync.initialize();
   const snapshot = await readCatalogueSnapshot();
 
   if (snapshot && state.items.length === 0) {
@@ -327,6 +372,7 @@ async function boot(): Promise<void> {
       lastSyncedAt: snapshot.savedAt,
       error: null,
     });
+    void persistToGhostSync(snapshot.items, snapshot.since);
   }
 
   startRealtime();
