@@ -17,6 +17,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { AdministrationView } from "@/components/AdministrationView";
+import { LoginView } from "@/components/LoginView";
 import { CatalogueSkeleton } from "@/components/CatalogueSkeleton";
 import { AiWorkspaceView } from "@/components/AiWorkspaceView";
 import { ApprovalsView } from "@/components/ApprovalsView";
@@ -36,6 +37,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { analyzeRisks, formatMoney } from "@/lib/retail-math";
 import { notify } from "@/lib/notify";
 import { ensureCatalogue, setCatalogueItems, useCatalogue } from "@/lib/catalogue-store";
+import { clearSession, getSession, login as authLogin, validateSession, type Session } from "@/lib/auth";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { useCloudSync } from "@/lib/use-cloud-sync";
 import { STORAGE_KEYS, usePersistedState } from "@/lib/use-persisted-state";
 import {
@@ -100,6 +103,9 @@ function nowTime(): string {
 }
 
 export default function Home() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [active, setActive] = useState<ModuleName>("Overview");
 
   // Seed a default administrator so the app is usable on first run.
@@ -124,15 +130,71 @@ export default function Home() {
     defaultUsers[0].id
   );
 
-  const currentUser = users.find((u) => u.id === currentUserId) ?? users[0] ?? defaultUsers[0];
-  const currentRole: UserRole = currentUser?.role ?? "Administrator";
+  // Auth: if Supabase configured, require login. Otherwise use local fallback.
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const existing = getSession();
+      if (!existing) {
+        if (mounted) { setSession(null); setAuthChecked(true); }
+        return;
+      }
+      const user = await validateSession();
+      if (mounted) {
+        setSession(user ? { ...existing, user } : null);
+        setAuthChecked(true);
+      }
+    })();
+    return () => { mounted = false; };
+  }, []);
+
+  async function handleLogin(username: string, password: string) {
+    setAuthError(null);
+    try {
+      const s = await authLogin(username, password);
+      setSession(s);
+        } catch (e: unknown) {
+      setAuthError((e as Error)?.message ?? "Login failed.");
+    }
+  }
+
+    async function handleLogout() {
+    await clearSession();
+    setSession(null);
+  }
+
+  function handleOffline() {
+    setSession({
+      token: "",
+      user: {
+        id: "local-admin",
+        username: "admin",
+        email: "admin@al-madina.local",
+        role: "Administrator",
+        permissions: [...ALL_MODULES],
+        mustChangePassword: false,
+        active: true,
+      },
+    });
+  }
+
+  const useAuth = isSupabaseConfigured;
+  const authUser = session?.user;
+  const localUser = users.find((u) => u.id === currentUserId) ?? users[0] ?? defaultUsers[0];
+  const effectiveRole: UserRole = useAuth ? (authUser?.role ?? "Viewer") : (localUser?.role ?? "Administrator");
+    const currentRole: UserRole = effectiveRole;
   const allowedModules: ModuleName[] = useMemo(
     () =>
-      currentUser?.permissions && currentUser.permissions.length > 0
-        ? currentUser.permissions
-        : ["Overview"],
-    [currentUser]
+      useAuth
+        ? authUser?.permissions && authUser.permissions.length > 0
+          ? authUser.permissions
+          : ["Overview"]
+        : localUser?.permissions && localUser.permissions.length > 0
+          ? localUser.permissions
+          : ["Overview"],
+    [useAuth, authUser, localUser]
   );
+  const currentUser = localUser;
 
   const setCurrentRole = (role: UserRole) => {
     setUsers((prev) =>
@@ -392,6 +454,20 @@ export default function Home() {
   const activeTitle =
     active === "Overview" ? "Unified retail intelligence platform." : active;
   const detailItem = detailId ? items.find((i) => i.id === detailId) ?? null : null;
+
+    if (authChecked && isSupabaseConfigured && !session) {
+    return (
+      <LoginView
+        onLogin={handleLogin}
+        onOffline={handleOffline}
+        error={authError}
+      />
+    );
+  }
+
+  if (!authChecked && isSupabaseConfigured) {
+    return <div className="flex min-h-screen items-center justify-center text-muted">Loading…</div>;
+  }
 
   return (
     <div className="flex min-h-screen w-full bg-background text-foreground">
@@ -777,12 +853,18 @@ export default function Home() {
           )}
 
           {active === "Administration" && (
-            <AdministrationView
+                        <AdministrationView
               currentRole={currentRole}
-              currentUser={currentUser}
-              users={users}
+              currentUser={
+                isSupabaseConfigured && session?.user
+                  ? (session.user as unknown as AppUser)
+                  : currentUser
+              }
               sync={cloud}
+              adminToken={isSupabaseConfigured ? session?.token : undefined}
+              onLogout={isSupabaseConfigured ? handleLogout : undefined}
               onChangeRole={setCurrentRole}
+              users={users}
               onSwitchUser={setCurrentUserId}
               onAddUser={(user) => setUsers((prev) => [...prev, user])}
               onUpdateUser={(id, patch) =>

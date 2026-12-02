@@ -115,6 +115,9 @@ function describeError(error: { message?: string; code?: string; hint?: string |
   ) {
     return `The publishable key cannot read ${ITEMMASTER_TABLE}. Run supabase/migrations/202612010001_itemmaster_read.sql to allow read access.`;
   }
+  if (message.toLowerCase().includes("statement timeout") || message.toLowerCase().includes("canceling statement")) {
+    return `Reading ${ITEMMASTER_TABLE} timed out. The app now avoids the slow row count; refresh the page to retry. If it persists, add an index on itemmaster(id) in Supabase.`;
+  }
   return error.hint ? `${message} (${error.hint})` : message;
 }
 
@@ -176,22 +179,51 @@ export async function fetchItemMasterCatalogue(
     return { rows: (data ?? []) as unknown as ItemMasterRow[], count: count ?? null };
   }
 
-  const first = await loadPage(0, true);
-  const total = first.count;
+  // Load the first page without an exact count first: requesting count=exact on a
+  // 300k-row table can exceed Supabase's statement timeout and block the whole
+  // load. The count is attempted separately below and is optional.
+  const first = await loadPage(0, false);
   const rows: ItemMasterRow[] = [...first.rows];
   let loaded = rows.length;
+
+  let total: number | null = null;
+  try {
+    const { count, error } = await supabase
+      .from(ITEMMASTER_TABLE)
+      .select("id", { count: "exact", head: true });
+    if (!error) total = count ?? null;
+  } catch {
+    total = null;
+  }
   onProgress?.(loaded, total);
 
   if (rows.length === PAGE_SIZE) {
     if (total === null) {
-      // No count from PostgREST: keep walking until a short page comes back.
+      // No count from PostgREST (or it timed out): walk pages in parallel until
+      // a short page comes back, so we never depend on an aggregate count.
+      const pages = new Map<number, ItemMasterRow[]>();
+      let nextPage = 1;
+      let done = false;
+      const worker = async () => {
+        while (!done && nextPage < MAX_PAGES) {
+          const page = nextPage;
+          nextPage += 1;
+          const result = await loadPage(page, false);
+          pages.set(page, result.rows);
+          loaded += result.rows.length;
+          onProgress?.(loaded, total);
+          onBatch?.(result.rows.map(mapItemMasterRow));
+          if (result.rows.length < PAGE_SIZE) done = true;
+        }
+      };
+      await Promise.all(
+        Array.from({ length: MAX_PARALLEL_PAGES }, worker)
+      );
       for (let page = 1; page < MAX_PAGES; page += 1) {
-        const next = await loadPage(page, false);
-        rows.push(...next.rows);
-        loaded = rows.length;
-        onProgress?.(loaded, total);
-        onBatch?.(next.rows.map(mapItemMasterRow));
-        if (next.rows.length < PAGE_SIZE) break;
+        const pageRows = pages.get(page);
+        if (!pageRows) break;
+        rows.push(...pageRows);
+        if (pageRows.length < PAGE_SIZE) break;
       }
     } else {
       const pageCount = Math.min(Math.ceil(total / PAGE_SIZE), MAX_PAGES);
