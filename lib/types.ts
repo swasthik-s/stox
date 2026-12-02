@@ -11,6 +11,20 @@ export type ModuleName =
   | "Approvals"
   | "Administration";
 
+export const ALL_MODULES: ModuleName[] = [
+  "Overview",
+  "AI Workspace",
+  "Item Master",
+  "Item Fixer",
+  "Repricer",
+  "Risk Analyser",
+  "Order Creator",
+  "Promotion Hub",
+  "Reports",
+  "Approvals",
+  "Administration",
+];
+
 export type UserRole =
   | "Administrator"
   | "Management"
@@ -18,6 +32,17 @@ export type UserRole =
   | "Purchasing Staff"
   | "Inventory Staff"
   | "Viewer";
+
+export type AppUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  /** Modules/sections of the app this user may open. */
+  permissions: ModuleName[];
+  active: boolean;
+  createdAt: string;
+};
 
 export type PackagingUnit = "PCS" | "INNER" | "OUTER" | "KG" | "BOX" | "PACK";
 

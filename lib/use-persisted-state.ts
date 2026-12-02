@@ -16,6 +16,8 @@ export const STORAGE_KEYS = {
   auditLog: "stox.v1.auditLog",
   isDemo: "stox.v1.isDemo",
   role: "stox.v1.role",
+  users: "stox.v1.users",
+  currentUserId: "stox.v1.currentUserId",
   pricingRules: "stox.v1.pricingRules",
   catalogSettings: "stox.v1.catalogSettings",
   catalogInsights: "stox.v1.catalogInsights",

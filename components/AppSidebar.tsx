@@ -8,6 +8,7 @@ export type NavItem = {
   name: ModuleName;
   group: string;
   icon: LucideIcon;
+  permission?: ModuleName;
 };
 
 type SidebarNavProps = {

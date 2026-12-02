@@ -39,8 +39,10 @@ import { ensureCatalogue, setCatalogueItems, useCatalogue } from "@/lib/catalogu
 import { useCloudSync } from "@/lib/use-cloud-sync";
 import { STORAGE_KEYS, usePersistedState } from "@/lib/use-persisted-state";
 import {
+  ALL_MODULES,
   ApprovalActionType,
   ApprovalRequest,
+  AppUser,
   AuditEntry,
   Item,
   ItemBulkUpdate,
@@ -99,10 +101,46 @@ function nowTime(): string {
 
 export default function Home() {
   const [active, setActive] = useState<ModuleName>("Overview");
-  const [currentRole, setCurrentRole] = usePersistedState<UserRole>(
-    STORAGE_KEYS.role,
-    "Administrator"
+
+  // Seed a default administrator so the app is usable on first run.
+  const defaultUsers: AppUser[] = [
+    {
+      id: "user-admin",
+      name: "Administrator",
+      email: "admin@al-madina.local",
+      role: "Administrator",
+      permissions: [...ALL_MODULES],
+      active: true,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  const [users, setUsers] = usePersistedState<AppUser[]>(
+    STORAGE_KEYS.users,
+    defaultUsers
   );
+  const [currentUserId, setCurrentUserId] = usePersistedState<string>(
+    STORAGE_KEYS.currentUserId,
+    defaultUsers[0].id
+  );
+
+  const currentUser = users.find((u) => u.id === currentUserId) ?? users[0] ?? defaultUsers[0];
+  const currentRole: UserRole = currentUser?.role ?? "Administrator";
+  const allowedModules: ModuleName[] = useMemo(
+    () =>
+      currentUser?.permissions && currentUser.permissions.length > 0
+        ? currentUser.permissions
+        : ["Overview"],
+    [currentUser]
+  );
+
+  const setCurrentRole = (role: UserRole) => {
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === currentUserId ? { ...u, role } : u
+      )
+    );
+  };
   const catalogue = useCatalogue();
   const items = catalogue.items;
   const setItems = setCatalogueItems;
@@ -289,6 +327,15 @@ export default function Home() {
     notify(`Rejected: ${req.actionType}`, { description: req.itemName, variant: "warning" });
   }
 
+  const filteredNavItems = NAV_ITEMS.filter((n) => allowedModules.includes(n.name));
+
+  // Keep the active module within the user's permitted sections.
+  useEffect(() => {
+    if (!allowedModules.includes(active)) {
+      setActive(filteredNavItems[0]?.name ?? "Overview");
+    }
+  }, [allowedModules, active, filteredNavItems]);
+
   const deferredSearch = useDeferredValue(search);
 
   const filtered = useMemo(() => {
@@ -351,7 +398,7 @@ export default function Home() {
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-separator bg-surface p-3 lg:flex">
         <SidebarNav
-          items={NAV_ITEMS}
+          items={filteredNavItems}
           groups={GROUPS}
           active={active}
           pendingApprovalsCount={pendingApprovalsCount}
@@ -367,7 +414,7 @@ export default function Home() {
       <MobileSidebar
         isOpen={mobileNavOpen}
         onOpenChange={setMobileNavOpen}
-        items={NAV_ITEMS}
+        items={filteredNavItems}
         groups={GROUPS}
         active={active}
         pendingApprovalsCount={pendingApprovalsCount}
@@ -391,7 +438,7 @@ export default function Home() {
             </Button>
             <div className="min-w-0">
               <p className="truncate text-[11px] font-medium text-muted">
-                Al Madina · {currentRole}
+                Al Madina · {currentUser.name}
               </p>
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-semibold text-foreground">{active}</p>
@@ -473,7 +520,7 @@ export default function Home() {
             }
           />
 
-          {!catalogueReady ? (
+          {!catalogueReady && active !== "Administration" ? (
             catalogueBlocked ? (
               <Card className="border-danger/20 bg-danger-soft/40">
                 <Card.Header>
@@ -732,8 +779,20 @@ export default function Home() {
           {active === "Administration" && (
             <AdministrationView
               currentRole={currentRole}
+              currentUser={currentUser}
+              users={users}
               sync={cloud}
               onChangeRole={setCurrentRole}
+              onSwitchUser={setCurrentUserId}
+              onAddUser={(user) => setUsers((prev) => [...prev, user])}
+              onUpdateUser={(id, patch) =>
+                setUsers((prev) =>
+                  prev.map((u) => (u.id === id ? { ...u, ...patch } : u))
+                )
+              }
+              onDeleteUser={(id) =>
+                setUsers((prev) => prev.filter((u) => u.id !== id))
+              }
             />
           )}
 
