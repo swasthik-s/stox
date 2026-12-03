@@ -1,6 +1,14 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap');
 @import "tailwindcss";
 @import "@heroui/styles";
+
+/* The desktop build runs Vite from `desktop/`, so Tailwind's automatic source
+   detection would only see that folder and never generate the classes used by
+   the shared UI. Point the scanner at the real sources (paths are relative to
+   this stylesheet; the Next build already covers them). */
+@source "../app";
+@source "../components";
+@source "../lib";
+@source "../services";
 
 /* ============================================================================
    STOX - AI Retail Intelligence
@@ -145,6 +153,116 @@
 .tabs-scroller .scroll-shadow--hide-scrollbar::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: var(--color-border, rgba(128, 128, 128, 0.45));
+}
+
+/* ---- Login screen ----------------------------------------------------- */
+/* The sign-in card animates in, the background orbs drift, and a failed
+   attempt shakes the card. Every rule is unlayered so it wins over the
+   layered HeroUI defaults, and all of it is disabled for reduced motion. */
+@keyframes stox-login-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes stox-login-orb {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -22px, 0) scale(1.12);
+  }
+}
+
+@keyframes stox-login-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+.login-orb {
+  position: absolute;
+  width: 22rem;
+  height: 22rem;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.32;
+  animation: stox-login-orb 16s ease-in-out infinite;
+}
+
+.login-orb--accent {
+  top: -6rem;
+  left: -4rem;
+  background: var(--color-accent, #6366f1);
+}
+
+.login-orb--warm {
+  right: -5rem;
+  bottom: -8rem;
+  background: var(--color-warning, #f59e0b);
+  animation-delay: -7s;
+}
+
+.login-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in oklab, var(--color-foreground, #111827) 7%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--color-foreground, #111827) 7%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 44px 44px;
+  opacity: 0.55;
+  mask-image: radial-gradient(ellipse at center, black 20%, transparent 72%);
+}
+
+.login-rise {
+  animation: stox-login-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.login-rise-1 {
+  animation-delay: 0.07s;
+}
+
+.login-shake {
+  animation: stox-login-shake 0.45s ease-in-out both;
+}
+
+.login-help {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-danger, #dc2626);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-rise,
+  .login-orb,
+  .login-shake {
+    animation: none;
+  }
 }
 
 /* ---- Animation (HeroUI built-ins; do not disable) --------------------- */

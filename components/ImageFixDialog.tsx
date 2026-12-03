@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button, Chip, Input, Label, Modal, SearchField, TextField } from "@heroui/react";
 import { ExternalLink, ImageIcon, ImagePlus, Search, Trash2 } from "lucide-react";
 import { proxiedImageUrl } from "@/lib/image-url";
+import { fetchJson, describeApiError } from "@/lib/api-json";
 import type { ImageCandidate, ImageSearchCandidate, ImageSearchResponse, Item } from "@/lib/types";
 
 type Choice = { imageUrl: string; source: string; confidence: number };
@@ -77,9 +78,10 @@ export function ImageFixDialog({
         brand: item.brand ?? "",
         category: item.category,
       });
-      const response = await fetch(`/api/image-search?${params.toString()}`, { cache: "no-store" });
-      const data = (await response.json()) as ImageSearchResponse & { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Image search failed.");
+      const data = await fetchJson<ImageSearchResponse>(
+        `/api/image-search?${params.toString()}`,
+        { cache: "no-store" }
+      );
       setResults(data.candidates);
       setProvider(data.provider);
       setNotes([data.notes, data.setup].filter(Boolean).join(" "));
@@ -90,7 +92,7 @@ export function ImageFixDialog({
         setChoice({ imageUrl: best.imageUrl, source: `Web image · ${best.domain}`, confidence: best.confidence });
       }
     } catch (searchError) {
-      setError(searchError instanceof Error ? searchError.message : "Image search failed.");
+      setError(describeApiError(searchError, "Image search failed."));
       setResults([]);
     } finally {
       setSearching(false);
@@ -113,9 +115,10 @@ export function ImageFixDialog({
         brand: item.brand ?? "",
         category: item.category,
       });
-      const response = await fetch(`/api/product-image?${params.toString()}`, { cache: "no-store" });
-      const data = (await response.json()) as ImageCandidate & { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Barcode lookup failed.");
+      const data = await fetchJson<ImageCandidate>(
+        `/api/product-image?${params.toString()}`,
+        { cache: "no-store" }
+      );
       if (!data.found || !data.imageUrl) {
         setError(data.matchNotes || "No product image found for this barcode.");
         setBarcodeHit(null);
@@ -128,7 +131,7 @@ export function ImageFixDialog({
         confidence: data.confidence ?? 0,
       });
     } catch (lookupError) {
-      setError(lookupError instanceof Error ? lookupError.message : "Barcode lookup failed.");
+      setError(describeApiError(lookupError, "Barcode lookup failed."));
     } finally {
       setBarcodeLoading(false);
     }

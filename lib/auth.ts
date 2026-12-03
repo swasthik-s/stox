@@ -61,16 +61,52 @@ function mapUser(u: unknown): AuthUser {
   };
 }
 
+/**
+ * Turns a PostgREST/database failure into something a person can act on.
+ * Postgres error codes are stable, so they drive the message; the raw text is
+ * only used when nothing more specific applies.
+ */
+function describeAuthFailure(error: { code?: string; message?: string } | null): string {
+  const code = error?.code ?? "";
+  const message = (error?.message ?? "").trim();
+
+  if (code === "28P01" || code === "28000" || /invalid credentials/i.test(message)) {
+    return "That username and password combination is not recognised.";
+  }
+  if (code === "PGRST202" || code === "42883" || code === "42P01") {
+    return "The STOX sign-in service is not installed on this database yet. Run the setup SQL, then try again.";
+  }
+  if (code === "53300" || code === "57P01" || code === "08006" || /failed to fetch|networkerror|load failed/i.test(message)) {
+    return "Could not reach the STOX database. Check your connection and try again.";
+  }
+  if (code === "42501") {
+    return "This workspace account is not allowed to sign in. Ask an administrator to check it.";
+  }
+  if (message && !/^\{/.test(message)) return message;
+  return "Sign-in failed. Please try again.";
+}
+
 export async function login(username: string, password: string): Promise<Session> {
   const supabase = getSupabase();
   if (!supabase || !isSupabaseConfigured) {
     throw new Error("Supabase is not configured.");
   }
-  const { data, error } = await supabase.rpc("stox_authenticate", {
-    p_username: username,
-    p_password: password,
-  });
-  if (error) throw new Error(error.message ?? "Authentication failed.");
+  let result: Awaited<ReturnType<typeof supabase.rpc>>;
+  try {
+    result = await supabase.rpc("stox_authenticate", {
+      p_username: username,
+      p_password: password,
+    });
+  } catch (thrown) {
+    throw new Error(
+      thrown instanceof Error && thrown.message.trim()
+        ? describeAuthFailure({ message: thrown.message })
+        : "Could not reach the STOX database. Check your connection and try again."
+    );
+  }
+  const { data, error } = result;
+  if (error) throw new Error(describeAuthFailure(error));
+  if (!data) throw new Error("Sign-in failed. Please try again.");
   const d = (data ?? {}) as Record<string, unknown>;
   const session: Session = {
     token: String(d.token ?? ""),

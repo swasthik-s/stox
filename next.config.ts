@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/setup-sql": [
       "./supabase/migrations/202611300003_workspace_sync.sql",
+      "./supabase/migrations/202612030001_user_auth.sql",
     ],
   },
 };

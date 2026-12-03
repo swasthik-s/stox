@@ -5,6 +5,7 @@ import { Button, Card, Chip, Spinner, TextField, Input } from "@heroui/react";
 import { ArrowRight, Send, Sparkles } from "lucide-react";
 import { Item, ModuleName } from "@/lib/types";
 import { PanelCard } from "@/components/ui";
+import { fetchJson, describeApiError } from "@/lib/api-json";
 
 type Highlight = {
   title: string;
@@ -56,13 +57,24 @@ export function AiWorkspaceView({ items, onNavigate }: Props) {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/copilot", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q, items }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Copilot request failed.");
+      type CopilotReply = {
+        answer?: string;
+        suggestedModule?: ModuleName;
+        highlights?: Highlight[];
+        engine?: string;
+      };
+      const data = await fetchJson<CopilotReply>(
+        "/api/copilot",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: q, items }),
+        },
+        {
+          unavailableMessage:
+            "The Copilot runs on the STOX web service and is not part of the desktop bundle yet. Open STOX in the browser for AI answers.",
+        }
+      );
       setMessages((prev) => [
         ...prev,
         {
@@ -74,10 +86,14 @@ export function AiWorkspaceView({ items, onNavigate }: Props) {
           engine: data.engine === "llm" ? "llm" : "deterministic",
         },
       ]);
-    } catch {
+    } catch (error) {
       setMessages((prev) => [
         ...prev,
-        { id: `e-${Date.now()}`, role: "assistant", text: "Could not reach the Copilot API route." },
+        {
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          text: describeApiError(error, "Could not reach the Copilot service."),
+        },
       ]);
     } finally {
       setLoading(false);

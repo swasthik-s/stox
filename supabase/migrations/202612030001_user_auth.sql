@@ -489,12 +489,13 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Seed bootstrap administrator
+-- Seed (or repair) the bootstrap administrator
 -- ---------------------------------------------------------------------------
--- Change these values before running in production. The temp password is returned
--- nowhere; set STOX_BOOTSTRAP_ADMIN_PASSWORD via a one-off call instead:
---   select public.stox_create_user(null, ...)  -- not allowed (needs admin)
--- Bootstrap is done by inserting directly here (trusted, one-time).
+-- Re-running this file is safe and heals a half-applied install: the account is
+-- created when it is missing, and its password is reset to the documented
+-- default while `must_change_password` is still true (it flips to false on the
+-- first password change). A changed account is never touched. Change the
+-- password on first login.
 do $$
 declare
   v_username text := 'admin';
@@ -503,9 +504,21 @@ declare
   v_role text := 'Administrator';
   v_perms jsonb := '["Overview","AI Workspace","Item Master","Item Fixer","Repricer","Risk Analyser","Order Creator","Promotion Hub","Reports","Approvals","Administration"]'::jsonb;
 begin
+  -- Supabase installs pgcrypto in the `extensions` schema, which is not always
+  -- on the SQL editor's search_path. Resolve crypt/gen_salt explicitly so this
+  -- block cannot fail (and roll back the whole file) on a fresh project.
+  perform set_config('search_path', 'public, extensions, pg_temp', true);
+
   if not exists (select 1 from public.stox_users where username = v_username) then
     insert into public.stox_users (username, email, password_hash, role, permissions, must_change_password, active)
     values (v_username, v_email, crypt(v_password, gen_salt('bf')), v_role, v_perms, true, true);
+  else
+    update public.stox_users
+       set password_hash = crypt(v_password, gen_salt('bf')),
+           must_change_password = true,
+           updated_at = now()
+     where username = v_username
+       and must_change_password;
   end if;
 end;
 $$;

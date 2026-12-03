@@ -1,6 +1,7 @@
 "use client";
 
 import type { ImageCandidate, ImageSearchResponse, Item } from "@/lib/types";
+import { fetchJson, describeApiError } from "@/lib/api-json";
 
 export type ImageMatch = {
   imageUrl: string;
@@ -30,31 +31,26 @@ export async function findItemImage(item: Item, signal?: AbortSignal): Promise<M
       category: item.category,
       limit: "6",
     });
-    const response = await fetch(`/api/image-search?${params.toString()}`, {
-      cache: "no-store",
-      signal,
-    });
-    if (response.ok) {
-      const data = (await response.json()) as ImageSearchResponse;
-      const top = data.candidates[0];
-      if (top) {
-        best = {
-          imageUrl: top.imageUrl,
-          thumbnailUrl: top.thumbnailUrl,
-          confidence: top.confidence,
-          source: `Web image · ${top.domain}`,
-          title: top.title,
-          origin: "description",
-        };
-      } else {
-        notes.push("No web image matched the description.");
-      }
+    const data = await fetchJson<ImageSearchResponse>(
+      `/api/image-search?${params.toString()}`,
+      { cache: "no-store", signal }
+    );
+    const top = data.candidates?.[0];
+    if (top) {
+      best = {
+        imageUrl: top.imageUrl,
+        thumbnailUrl: top.thumbnailUrl,
+        confidence: top.confidence,
+        source: `Web image · ${top.domain}`,
+        title: top.title,
+        origin: "description",
+      };
     } else {
-      notes.push(`Image search returned ${response.status}.`);
+      notes.push("No web image matched the description.");
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
-    notes.push("Image search failed.");
+    notes.push(describeApiError(error, "Image search failed."));
   }
 
   const barcode = item.barcode.trim();
@@ -66,26 +62,24 @@ export async function findItemImage(item: Item, signal?: AbortSignal): Promise<M
         brand: item.brand ?? "",
         category: item.category,
       });
-      const response = await fetch(`/api/product-image?${params.toString()}`, {
-        cache: "no-store",
-        signal,
-      });
-      if (response.ok) {
-        const data = (await response.json()) as ImageCandidate;
-        if (data.found && data.imageUrl) {
-          const barcodeMatch: ImageMatch = {
-            imageUrl: data.imageUrl,
-            thumbnailUrl: data.imageUrl,
-            confidence: data.confidence ?? 0,
-            source: `Barcode · ${data.source ?? "product database"}`,
-            title: data.productName ?? item.name,
-            origin: "barcode",
-          };
-          if (!best || barcodeMatch.confidence >= best.confidence) best = barcodeMatch;
-        }
+      const data = await fetchJson<ImageCandidate>(
+        `/api/product-image?${params.toString()}`,
+        { cache: "no-store", signal }
+      );
+      if (data.found && data.imageUrl) {
+        const barcodeMatch: ImageMatch = {
+          imageUrl: data.imageUrl,
+          thumbnailUrl: data.imageUrl,
+          confidence: data.confidence ?? 0,
+          source: `Barcode · ${data.source ?? "product database"}`,
+          title: data.productName ?? item.name,
+          origin: "barcode",
+        };
+        if (!best || barcodeMatch.confidence >= best.confidence) best = barcodeMatch;
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
+      notes.push(describeApiError(error, "Barcode lookup failed."));
     }
   }
 
